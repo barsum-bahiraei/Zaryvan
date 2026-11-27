@@ -210,7 +210,7 @@ public class AccountService(
         if (created == null)
             return Result<UserOtpSendOutput>.Failure("لطفاً پیش از درخواست مجدد کد تأیید کمی صبر کنید");
 
-        await smsService.SendVerificationCodeAsync(phoneNumber, code, cancellation);
+        //  await smsService.SendVerificationCodeAsync(phoneNumber, code, cancellation);
 
         return Result<UserOtpSendOutput>.Success(new UserOtpSendOutput
         {
@@ -242,9 +242,6 @@ public class AccountService(
             return Result<UserOtpVerifyOutput>.Failure("کد تأیید نامعتبر است یا منقضی شده است");
 
         var (user, isNewUser) = authentication.Value;
-
-        // if (isNewUser)
-        //     await CreateWelcomeDiscountAsync(user, cancellation);
 
         var (token, expiresAt) = GenerateToken(user.Id);
 
@@ -286,6 +283,7 @@ public class AccountService(
             Id = x.Id,
             Code = x.Code,
             MaxDiscountAmount = x.MaxDiscountAmount,
+            DiscountPercentage = x.DiscountPercentage,
             MinimumPurchaseAmount = x.MinimumPurchaseAmount,
             PaymentMethod = x.PaymentMethod,
             ExpireAt = x.ExpireAt,
@@ -323,6 +321,7 @@ public class AccountService(
         {
             Code = code,
             MaxDiscountAmount = input.MaxDiscountAmount,
+            DiscountPercentage = input.DiscountPercentage,
             MinimumPurchaseAmount = input.MinimumPurchaseAmount,
             PaymentMethod = input.PaymentMethod,
             ExpireAt = input.ExpireAt,
@@ -341,7 +340,8 @@ public class AccountService(
             try
             {
                 await smsService.SendAssignedDiscountAsync(user.PhoneNumber, created.Code,
-                    created.MaxDiscountAmount, created.MinimumPurchaseAmount, created.ExpireAt, cancellation);
+                    created.MaxDiscountAmount, created.DiscountPercentage, created.MinimumPurchaseAmount,
+                    created.ExpireAt, cancellation);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -390,6 +390,7 @@ public class AccountService(
 
         entity.Code = code;
         entity.MaxDiscountAmount = input.MaxDiscountAmount;
+        entity.DiscountPercentage = input.DiscountPercentage;
         entity.MinimumPurchaseAmount = input.MinimumPurchaseAmount;
         entity.PaymentMethod = input.PaymentMethod;
         entity.ExpireAt = input.ExpireAt;
@@ -423,49 +424,6 @@ public class AccountService(
 
     public async Task<Result<bool>> RoleAccessDeleteAsync(int id, CancellationToken cancellation) =>
         await roleService.RoleAccessDeleteAsync(id, cancellation);
-
-    private async Task CreateWelcomeDiscountAsync(UserEntity user, CancellationToken cancellation)
-    {
-        var amount = configuration.GetValue<decimal>("WelcomeDiscount:AmountToman");
-        var minimumPurchase = configuration.GetValue<decimal>("WelcomeDiscount:MinimumPurchaseAmountToman");
-        var validityDays = configuration.GetValue<int>("WelcomeDiscount:ValidityDays");
-        if (amount <= 0 || minimumPurchase < 0 || validityDays <= 0)
-        {
-            logger.LogError("Welcome discount configuration is invalid");
-            return;
-        }
-
-        var expireAt = DateTime.UtcNow.AddDays(validityDays);
-        var code = $"WELCOME{user.Id}{RandomNumberGenerator.GetInt32(100000, 1000000)}";
-
-        try
-        {
-            await accountRepository.DiscountCodeCreateAsync(new DiscountCodeEntity
-            {
-                Code = code,
-                MaxDiscountAmount = amount,
-                MinimumPurchaseAmount = minimumPurchase,
-                PaymentMethod = PaymentMethodEnum.Online,
-                ExpireAt = expireAt,
-                IsActive = true,
-                UserDiscountCodes =
-                [
-                    new UserDiscountCodeEntity
-                    {
-                        UserId = user.Id,
-                        IsUsed = false
-                    }
-                ]
-            }, cancellation);
-
-            await smsService.SendWelcomeDiscountAsync(user.PhoneNumber, code, amount, minimumPurchase, expireAt,
-                cancellation);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            logger.LogError(exception, "Creating or sending welcome discount failed for user {UserId}", user.Id);
-        }
-    }
 
     private (string Token, DateTime ExpiresAt) GenerateToken(int id)
     {
@@ -517,8 +475,14 @@ public class AccountService(
             return "وارد کردن کد تخفیف الزامی است";
         if (input.Code.Trim().Length > 100)
             return "کد تخفیف نمی‌تواند بیش از ۱۰۰ نویسه باشد";
+        var hasAmount = input.MaxDiscountAmount.HasValue;
+        var hasPercentage = input.DiscountPercentage.HasValue;
+        if (hasAmount == hasPercentage)
+            return "فقط یکی از مبلغ تخفیف یا درصد تخفیف باید وارد شود";
         if (input.MaxDiscountAmount <= 0)
             return "مبلغ تخفیف باید بیشتر از صفر باشد";
+        if (input.DiscountPercentage is <= 0 or > 100)
+            return "درصد تخفیف باید بیشتر از صفر و حداکثر ۱۰۰ باشد";
         if (input.MinimumPurchaseAmount < 0)
             return "حداقل مبلغ خرید نمی‌تواند منفی باشد";
         if (input.PaymentMethod.HasValue && !Enum.IsDefined(input.PaymentMethod.Value))
@@ -537,6 +501,7 @@ public class AccountService(
             Id = entity.Id,
             Code = entity.Code,
             MaxDiscountAmount = entity.MaxDiscountAmount,
+            DiscountPercentage = entity.DiscountPercentage,
             MinimumPurchaseAmount = entity.MinimumPurchaseAmount,
             PaymentMethod = entity.PaymentMethod,
             ExpireAt = entity.ExpireAt,

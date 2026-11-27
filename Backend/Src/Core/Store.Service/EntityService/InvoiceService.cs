@@ -69,13 +69,14 @@ public class InvoiceService(
         var discountCode = userDiscountCode.DiscountCode;
         if (!discountCode.IsActive || userDiscountCode.IsUsed ||
             discountCode.ExpireAt.HasValue && discountCode.ExpireAt.Value < DateTime.UtcNow ||
-            discountCode.MaxDiscountAmount <= 0 || discountCode.MinimumPurchaseAmount < 0)
+            !HasValidDiscount(discountCode) || discountCode.MinimumPurchaseAmount < 0)
             return Result<DiscountCodeValidateOutput>.Failure("کد تخفیف معتبر نیست");
 
         return Result<DiscountCodeValidateOutput>.Success(new DiscountCodeValidateOutput
         {
             Code = discountCode.Code,
-            DiscountAmount = discountCode.MaxDiscountAmount,
+            DiscountAmount = discountCode.MaxDiscountAmount ?? 0,
+            DiscountPercentage = discountCode.DiscountPercentage,
             MinimumPurchaseAmount = discountCode.MinimumPurchaseAmount,
             PaymentMethod = discountCode.PaymentMethod,
             ExpireAt = discountCode.ExpireAt
@@ -521,12 +522,14 @@ public class InvoiceService(
             if (!discountCode.IsActive || userDiscountCode.IsUsed ||
                 discountCode.ExpireAt.HasValue && discountCode.ExpireAt.Value < now ||
                 discountCode.PaymentMethod.HasValue && discountCode.PaymentMethod.Value != paymentMethod ||
-                discountCode.MaxDiscountAmount <= 0 ||
+                !HasValidDiscount(discountCode) ||
                 discountCode.MinimumPurchaseAmount < 0 ||
                 subtotal < discountCode.MinimumPurchaseAmount)
                 return Result<CheckoutPricing>.Failure("کد تخفیف معتبر نیست");
 
-            discountAmount = discountCode.MaxDiscountAmount;
+            discountAmount = discountCode.MaxDiscountAmount ??
+                             decimal.Round(subtotal * discountCode.DiscountPercentage!.Value / 100m, 0,
+                                 MidpointRounding.AwayFromZero);
             discountCodeId = discountCode.Id;
         }
 
@@ -555,6 +558,14 @@ public class InvoiceService(
 
     private static decimal GetUnitPrice(ProductVariantEntity variant, ProductEntity product) =>
         Math.Max(0, variant.Price - product.Discount);
+
+    private static bool HasValidDiscount(DiscountCodeEntity discountCode)
+    {
+        var hasAmount = discountCode.MaxDiscountAmount.HasValue;
+        var hasPercentage = discountCode.DiscountPercentage.HasValue;
+        return hasAmount != hasPercentage &&
+               (discountCode.MaxDiscountAmount > 0 || discountCode.DiscountPercentage is > 0 and <= 100);
+    }
 
     private sealed record CheckoutPricing(
         List<CartEntity> Carts,

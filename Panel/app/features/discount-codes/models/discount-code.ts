@@ -6,7 +6,8 @@ export enum PaymentMethod {
 
 export interface DiscountCodeUpsertInput {
   code: string;
-  maxDiscountAmount: number;
+  maxDiscountAmount: number | null;
+  discountPercentage: number | null;
   minimumPurchaseAmount: number;
   paymentMethod?: PaymentMethod | null;
   expireAt?: string | null;
@@ -17,7 +18,8 @@ export interface DiscountCodeUpsertInput {
 export interface DiscountCodeListOutput {
   id: number;
   code: string;
-  maxDiscountAmount: number;
+  maxDiscountAmount: number | null;
+  discountPercentage: number | null;
   minimumPurchaseAmount: number;
   paymentMethod: PaymentMethod | null;
   expireAt: string | null;
@@ -39,7 +41,8 @@ export interface DiscountCodeUserOutput {
 export interface DiscountCodeOutput {
   id: number;
   code: string;
-  maxDiscountAmount: number;
+  maxDiscountAmount: number | null;
+  discountPercentage: number | null;
   minimumPurchaseAmount: number;
   paymentMethod: PaymentMethod | null;
   expireAt: string | null;

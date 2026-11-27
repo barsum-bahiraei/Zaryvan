@@ -10,7 +10,6 @@ public class KavenegarOptions
 
     public string ApiKey { get; set; } = string.Empty;
     public string Template { get; set; } = string.Empty;
-    public string WelcomeTemplate { get; set; } = string.Empty;
     public string DiscountTemplate { get; set; } = string.Empty;
 }
 
@@ -33,30 +32,24 @@ public class KavenegarSmsService(HttpClient httpClient, IOptions<KavenegarOption
         }, cancellation);
     }
 
-    public async Task SendWelcomeDiscountAsync(string phoneNumber, string code, decimal amountToman,
-        decimal minimumPurchaseAmountToman, DateTime expireAt, CancellationToken cancellation)
-    {
-        var settings = options.Value;
-        if (string.IsNullOrWhiteSpace(settings.ApiKey) || string.IsNullOrWhiteSpace(settings.WelcomeTemplate))
-            throw new InvalidOperationException("Kavenegar welcome template configuration is missing");
-
-        await SendDiscountAsync(settings.ApiKey, settings.WelcomeTemplate, phoneNumber, code, amountToman,
-            minimumPurchaseAmountToman, expireAt, cancellation);
-    }
-
-    public async Task SendAssignedDiscountAsync(string phoneNumber, string code, decimal amountToman,
-        decimal minimumPurchaseAmountToman, DateTime? expireAt, CancellationToken cancellation)
+    public async Task SendAssignedDiscountAsync(string phoneNumber, string code, decimal? amountToman,
+        decimal? discountPercentage, decimal minimumPurchaseAmountToman, DateTime? expireAt,
+        CancellationToken cancellation)
     {
         var settings = options.Value;
         if (string.IsNullOrWhiteSpace(settings.ApiKey) || string.IsNullOrWhiteSpace(settings.DiscountTemplate))
             throw new InvalidOperationException("Kavenegar discount template configuration is missing");
 
-        await SendDiscountAsync(settings.ApiKey, settings.DiscountTemplate, phoneNumber, code, amountToman,
-            minimumPurchaseAmountToman, expireAt, cancellation);
+        var discountValue = amountToman ?? discountPercentage
+            ?? throw new InvalidOperationException("Discount amount or percentage is required");
+        var discountUnit = amountToman.HasValue ? "تومان" : "درصد";
+
+        await SendDiscountAsync(settings.ApiKey, settings.DiscountTemplate, phoneNumber, code, discountValue,
+            discountUnit, minimumPurchaseAmountToman, expireAt, cancellation);
     }
 
     private async Task SendDiscountAsync(string apiKey, string template, string phoneNumber, string code,
-        decimal amountToman, decimal minimumPurchaseAmountToman, DateTime? expireAt,
+        decimal discountValue, string discountUnit, decimal minimumPurchaseAmountToman, DateTime? expireAt,
         CancellationToken cancellation)
     {
         var formattedExpireAt = expireAt.HasValue ? FormatPersianDate(expireAt.Value) : "بدون محدودیت";
@@ -64,9 +57,10 @@ public class KavenegarSmsService(HttpClient httpClient, IOptions<KavenegarOption
         {
             ["receptor"] = phoneNumber,
             ["token"] = code,
-            ["token2"] = amountToman.ToString("0", CultureInfo.InvariantCulture),
+            ["token2"] = discountValue.ToString("0.##", CultureInfo.InvariantCulture),
             ["token3"] = minimumPurchaseAmountToman.ToString("0", CultureInfo.InvariantCulture),
             ["token10"] = formattedExpireAt,
+            ["token20"] = discountUnit,
             ["template"] = template
         }, cancellation);
     }

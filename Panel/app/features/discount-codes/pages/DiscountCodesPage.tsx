@@ -35,6 +35,7 @@ function errorMessage(error: unknown) {
 interface FormState {
   code: string;
   maxDiscountAmount: string;
+  discountPercentage: string;
   minimumPurchaseAmount: string;
   paymentMethod: string;
   expireAt: string;
@@ -44,6 +45,7 @@ interface FormState {
 const emptyForm: FormState = {
   code: "",
   maxDiscountAmount: "",
+  discountPercentage: "",
   minimumPurchaseAmount: "",
   paymentMethod: "",
   expireAt: "",
@@ -134,6 +136,28 @@ export default function DiscountCodesPage() {
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
+  const setDiscountAmount = (value: string) => {
+    if (value !== "" && form.discountPercentage !== "") {
+      setFormError("امکان وارد کردن مبلغ و درصد تخفیف به‌صورت هم‌زمان وجود ندارد. یکی را خالی کنید.");
+      return;
+    }
+    setFormError(null);
+    setFormField("maxDiscountAmount", value);
+  };
+
+  const setDiscountPercentage = (value: string) => {
+    if (value !== "" && form.maxDiscountAmount !== "") {
+      setFormError("امکان وارد کردن مبلغ و درصد تخفیف به‌صورت هم‌زمان وجود ندارد. یکی را خالی کنید.");
+      return;
+    }
+    if (value !== "" && Number(value) > 100) {
+      setFormError("درصد تخفیف نمی‌تواند بیشتر از ۱۰۰ باشد.");
+      return;
+    }
+    setFormError(null);
+    setFormField("discountPercentage", value);
+  };
+
   const openWizard = (item?: DiscountCodeListOutput) => {
     if (item) {
       setEditingId(item.id);
@@ -162,7 +186,8 @@ export default function DiscountCodesPage() {
       const expireAtLocal = utcDateTimeToLocalInput(detail.expireAt);
       setForm({
         code: detail.code,
-        maxDiscountAmount: String(detail.maxDiscountAmount),
+        maxDiscountAmount: detail.maxDiscountAmount != null ? String(detail.maxDiscountAmount) : "",
+        discountPercentage: detail.discountPercentage != null ? String(detail.discountPercentage) : "",
         minimumPurchaseAmount: String(detail.minimumPurchaseAmount),
         paymentMethod: detail.paymentMethod != null ? String(detail.paymentMethod) : "",
         expireAt: expireAtLocal,
@@ -214,13 +239,24 @@ export default function DiscountCodesPage() {
 
   const goToStep2 = async () => {
     const amount = Number(form.maxDiscountAmount);
+    const percentage = Number(form.discountPercentage);
     const minimumPurchase = Number(form.minimumPurchaseAmount);
     if (!form.code.trim()) {
       setFormError("کد تخفیف را وارد کنید.");
       return;
     }
-    if (!Number.isFinite(amount) || amount <= 0) {
+    const hasAmount = form.maxDiscountAmount !== "";
+    const hasPercentage = form.discountPercentage !== "";
+    if (hasAmount === hasPercentage) {
+      setFormError("فقط یکی از مبلغ تخفیف یا درصد تخفیف را وارد کنید.");
+      return;
+    }
+    if (hasAmount && (!Number.isFinite(amount) || amount <= 0)) {
       setFormError("مبلغ تخفیف باید بیشتر از صفر باشد.");
+      return;
+    }
+    if (hasPercentage && (!Number.isFinite(percentage) || percentage <= 0 || percentage > 100)) {
+      setFormError("درصد تخفیف باید بیشتر از صفر و حداکثر ۱۰۰ باشد.");
       return;
     }
     if (!Number.isFinite(minimumPurchase) || minimumPurchase < 0) {
@@ -330,7 +366,8 @@ export default function DiscountCodesPage() {
 
     const payload: DiscountCodeUpsertInput = {
       code: form.code.trim(),
-      maxDiscountAmount: Number(form.maxDiscountAmount),
+      maxDiscountAmount: form.maxDiscountAmount !== "" ? Number(form.maxDiscountAmount) : null,
+      discountPercentage: form.discountPercentage !== "" ? Number(form.discountPercentage) : null,
       minimumPurchaseAmount: Number(form.minimumPurchaseAmount),
       paymentMethod: form.paymentMethod !== "" ? (Number(form.paymentMethod) as PaymentMethod) : null,
       expireAt: expireAtUtc,
@@ -397,7 +434,7 @@ export default function DiscountCodesPage() {
         <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
           <div className="hidden border-b border-gray-200 bg-gray-50 px-6 py-3 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:border-gray-800 dark:bg-gray-800/50 dark:text-gray-400 lg:grid lg:grid-cols-[1fr_140px_100px_100px_120px_100px] lg:gap-4">
             <span>کد</span>
-            <span className="text-center">مبلغ تخفیف</span>
+            <span className="text-center">مقدار تخفیف</span>
             <span className="text-center">تعداد کاربران</span>
             <span className="text-center">استفاده</span>
             <span className="text-center">وضعیت</span>
@@ -413,7 +450,7 @@ export default function DiscountCodesPage() {
                     {` · حداقل خرید ${item.minimumPurchaseAmount.toLocaleString("fa-IR")} تومان`}
                   </p>
                 </div>
-                <p className="flex justify-between text-sm font-semibold text-primary-600 dark:text-primary-400 lg:block lg:text-center"><span className="font-normal text-gray-400 lg:hidden">مبلغ تخفیف</span><span>{item.maxDiscountAmount.toLocaleString("fa-IR")} تومان</span></p>
+                <p className="flex justify-between text-sm font-semibold text-primary-600 dark:text-primary-400 lg:block lg:text-center"><span className="font-normal text-gray-400 lg:hidden">مقدار تخفیف</span><span>{item.discountPercentage != null ? `${item.discountPercentage.toLocaleString("fa-IR")} درصد` : `${item.maxDiscountAmount!.toLocaleString("fa-IR")} تومان`}</span></p>
                 <p className="flex justify-between text-sm text-gray-600 dark:text-gray-300 lg:block lg:text-center"><span className="text-gray-400 lg:hidden">تعداد کاربران</span><span>{item.assignedUserCount}</span></p>
                 <p className="flex justify-between text-sm text-gray-600 dark:text-gray-300 lg:block lg:text-center"><span className="text-gray-400 lg:hidden">تعداد استفاده</span><span>{item.usedUserCount}</span></p>
                 <div className="flex items-center justify-between lg:justify-center">
@@ -486,8 +523,12 @@ export default function DiscountCodesPage() {
                       </div>
                     </label>
                     <label>
-                      <span className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">مبلغ تخفیف (تومان) <span className="text-red-500">*</span></span>
-                      <input type="number" min={1} value={form.maxDiscountAmount} onChange={(e) => setFormField("maxDiscountAmount", e.target.value)} placeholder="مثال: ۲۰۰۰۰۰" className={inputClasses} required />
+                      <span className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">مبلغ تخفیف (تومان)</span>
+                      <input type="number" min={1} value={form.maxDiscountAmount} onChange={(e) => setDiscountAmount(e.target.value)} placeholder="مثال: ۲۰۰۰۰۰" className={inputClasses} />
+                    </label>
+                    <label>
+                      <span className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">درصد تخفیف</span>
+                      <input type="number" min={0.01} max={100} step="0.01" value={form.discountPercentage} onChange={(e) => setDiscountPercentage(e.target.value)} placeholder="مثال: ۱۰" className={inputClasses} />
                     </label>
                     <label>
                       <span className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">حداقل مبلغ خرید (تومان) <span className="text-red-500">*</span></span>

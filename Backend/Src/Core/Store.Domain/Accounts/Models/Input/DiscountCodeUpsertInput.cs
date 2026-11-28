@@ -11,5 +11,4 @@ public class DiscountCodeUpsertInput
     public PaymentMethodEnum? PaymentMethod { get; set; }
     public DateTime? ExpireAt { get; set; }
     public bool IsActive { get; set; }
-    public List<int> UserIds { get; set; } = [];
 }

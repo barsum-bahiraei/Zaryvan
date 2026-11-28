@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using Store.Domain.Accounts;
+using Store.Domain.Invoices;
 
 namespace Store.Persistent.Database.StoreDbContext.Configuration;
 

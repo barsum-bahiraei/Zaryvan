@@ -1,7 +1,4 @@
-using Store.Domain.Accounts;
-using Store.Domain.Invoices;
-
-namespace Store.Domain.Accounts;
+namespace Store.Domain.Invoices;
 
 public class DiscountCodeEntity : BaseEntity
 {
@@ -12,6 +9,4 @@ public class DiscountCodeEntity : BaseEntity
     public PaymentMethodEnum? PaymentMethod { get; set; }
     public DateTime? ExpireAt { get; set; }
     public bool IsActive { get; set; }
-
-    public ICollection<UserDiscountCodeEntity> UserDiscountCodes { get; set; }
 }

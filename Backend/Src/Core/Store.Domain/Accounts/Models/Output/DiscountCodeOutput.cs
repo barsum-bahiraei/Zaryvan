@@ -12,8 +12,6 @@ public class DiscountCodeListOutput
     public PaymentMethodEnum? PaymentMethod { get; set; }
     public DateTime? ExpireAt { get; set; }
     public bool IsActive { get; set; }
-    public int AssignedUserCount { get; set; }
-    public int UsedUserCount { get; set; }
 }
 
 public class DiscountCodeOutput
@@ -26,16 +24,4 @@ public class DiscountCodeOutput
     public PaymentMethodEnum? PaymentMethod { get; set; }
     public DateTime? ExpireAt { get; set; }
     public bool IsActive { get; set; }
-    public List<DiscountCodeUserOutput> Users { get; set; } = [];
-}
-
-public class DiscountCodeUserOutput
-{
-    public int Id { get; set; }
-    public int UserId { get; set; }
-    public string? FirstName { get; set; }
-    public string? LastName { get; set; }
-    public string PhoneNumber { get; set; } = string.Empty;
-    public bool IsUsed { get; set; }
-    public DateTime? UsedAt { get; set; }
 }

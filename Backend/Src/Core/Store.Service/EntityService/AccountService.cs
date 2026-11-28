@@ -3,7 +3,6 @@ using System.Security.Cryptography;
 using System.Security.Claims;
 using System.Text;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using Store.Domain.Accounts;
 using Store.Domain.Accounts.Models.Input;
@@ -18,8 +17,7 @@ public class AccountService(
     IAccountRepository accountRepository,
     ILocationRepository locationRepository,
     IConfiguration configuration,
-    KavenegarSmsService smsService,
-    ILogger<AccountService> logger
+    KavenegarSmsService smsService
 )
 {
     private readonly RoleService roleService = new(accountRepository);
@@ -287,9 +285,7 @@ public class AccountService(
             MinimumPurchaseAmount = x.MinimumPurchaseAmount,
             PaymentMethod = x.PaymentMethod,
             ExpireAt = x.ExpireAt,
-            IsActive = x.IsActive,
-            AssignedUserCount = x.UserDiscountCodes.Count,
-            UsedUserCount = x.UserDiscountCodes.Count(userDiscountCode => userDiscountCode.IsUsed)
+            IsActive = x.IsActive
         }).ToList();
         return Result<List<DiscountCodeListOutput>>.Success(result);
     }
@@ -313,10 +309,6 @@ public class AccountService(
         if (await accountRepository.DiscountCodeExistsAsync(code, null, cancellation))
             return Result<DiscountCodeOutput>.Failure("این کد تخفیف از قبل وجود دارد");
 
-        var usersResult = await GetDiscountCodeUsersAsync(input.UserIds, cancellation);
-        if (usersResult.Error != null)
-            return Result<DiscountCodeOutput>.Failure(usersResult.Error);
-
         var entity = new DiscountCodeEntity
         {
             Code = code,
@@ -325,31 +317,10 @@ public class AccountService(
             MinimumPurchaseAmount = input.MinimumPurchaseAmount,
             PaymentMethod = input.PaymentMethod,
             ExpireAt = input.ExpireAt,
-            IsActive = input.IsActive,
-            UserDiscountCodes = usersResult.Users.Select(user => new UserDiscountCodeEntity
-            {
-                UserId = user.Id,
-                User = user,
-                IsUsed = false
-            }).ToList()
+            IsActive = input.IsActive
         };
 
         var created = await accountRepository.DiscountCodeCreateAsync(entity, cancellation);
-        foreach (var user in usersResult.Users)
-        {
-            try
-            {
-                await smsService.SendAssignedDiscountAsync(user.PhoneNumber, created.Code,
-                    created.MaxDiscountAmount, created.DiscountPercentage, created.MinimumPurchaseAmount,
-                    created.ExpireAt, cancellation);
-            }
-            catch (Exception exception) when (exception is not OperationCanceledException)
-            {
-                logger.LogError(exception,
-                    "Sending discount code {DiscountCodeId} to user {UserId} failed", created.Id, user.Id);
-            }
-        }
-
         return Result<DiscountCodeOutput>.Success(MapDiscountCode(created));
     }
 
@@ -367,26 +338,6 @@ public class AccountService(
         var code = input.Code.Trim();
         if (await accountRepository.DiscountCodeExistsAsync(code, id, cancellation))
             return Result<DiscountCodeOutput>.Failure("این کد تخفیف از قبل وجود دارد");
-
-        var usersResult = await GetDiscountCodeUsersAsync(input.UserIds, cancellation);
-        if (usersResult.Error != null)
-            return Result<DiscountCodeOutput>.Failure(usersResult.Error);
-
-        var userIds = usersResult.Users.Select(x => x.Id).ToHashSet();
-        foreach (var assignment in entity.UserDiscountCodes.Where(x => !userIds.Contains(x.UserId)).ToList())
-            entity.UserDiscountCodes.Remove(assignment);
-
-        var assignedUserIds = entity.UserDiscountCodes.Select(x => x.UserId).ToHashSet();
-        foreach (var user in usersResult.Users.Where(x => !assignedUserIds.Contains(x.Id)))
-        {
-            entity.UserDiscountCodes.Add(new UserDiscountCodeEntity
-            {
-                UserId = user.Id,
-                User = user,
-                DiscountCodeId = entity.Id,
-                IsUsed = false
-            });
-        }
 
         entity.Code = code;
         entity.MaxDiscountAmount = input.MaxDiscountAmount;
@@ -458,17 +409,6 @@ public class AccountService(
         return (new JwtSecurityTokenHandler().WriteToken(token), expiresAt);
     }
 
-    private async Task<(List<UserEntity> Users, string? Error)> GetDiscountCodeUsersAsync(
-        List<int> requestedUserIds, CancellationToken cancellation)
-    {
-        var userIds = requestedUserIds.Distinct().ToList();
-        var users = await accountRepository.UserListAsync(userIds, cancellation);
-        if (users.Count != userIds.Count)
-            return ([], "یک یا چند کاربر یافت نشدند");
-
-        return (users, null);
-    }
-
     private static string? ValidateDiscountCode(DiscountCodeUpsertInput input)
     {
         if (string.IsNullOrWhiteSpace(input.Code))
@@ -487,10 +427,6 @@ public class AccountService(
             return "حداقل مبلغ خرید نمی‌تواند منفی باشد";
         if (input.PaymentMethod.HasValue && !Enum.IsDefined(input.PaymentMethod.Value))
             return "روش پرداخت نامعتبر است";
-        if (input.UserIds == null || input.UserIds.Count == 0)
-            return "باید حداقل یک کاربر انتخاب شود";
-        if (input.UserIds.Any(x => x <= 0))
-            return "شناسه کاربر نامعتبر است";
         return null;
     }
 
@@ -505,17 +441,7 @@ public class AccountService(
             MinimumPurchaseAmount = entity.MinimumPurchaseAmount,
             PaymentMethod = entity.PaymentMethod,
             ExpireAt = entity.ExpireAt,
-            IsActive = entity.IsActive,
-            Users = entity.UserDiscountCodes.Select(x => new DiscountCodeUserOutput
-            {
-                Id = x.Id,
-                UserId = x.UserId,
-                FirstName = x.User.FirstName,
-                LastName = x.User.LastName,
-                PhoneNumber = x.User.PhoneNumber,
-                IsUsed = x.IsUsed,
-                UsedAt = x.UsedAt
-            }).ToList()
+            IsActive = entity.IsActive
         };
     }
 

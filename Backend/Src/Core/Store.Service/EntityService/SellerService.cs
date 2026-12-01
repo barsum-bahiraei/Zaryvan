@@ -280,7 +280,11 @@ public class SellerService(
             });
         }
 
-        var payment = invoice.Payments.OrderBy(x => x.Id).FirstOrDefault();
+        var payment = invoice.Payments
+                          .Where(x => x.PaymentStatus == PaymentStatusEnum.PaymentCompleted)
+                          .OrderByDescending(x => x.Id)
+                          .FirstOrDefault() ??
+                      invoice.Payments.OrderByDescending(x => x.Id).FirstOrDefault();
 
         return Result<SellerOrderDetailOutput>.Success(new SellerOrderDetailOutput
         {

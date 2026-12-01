@@ -16,6 +16,9 @@ public interface IInvoiceRepository
     Task<InvoiceEntity?> GetAsync(int id, int userId, CancellationToken cancellation);
     Task<PaymentEntity> PaymentCreateAsync(PaymentEntity input, CancellationToken cancellation);
     Task<PaymentEntity?> PaymentGetByOrderIdAsync(long orderId, CancellationToken cancellation);
+    Task<PaymentEntity?> PaymentGetByTransactionIdAsync(string transactionId, CancellationToken cancellation);
+    Task<List<InvoiceItemEntity>> TorobPayItemListAsync(int invoiceId, CancellationToken cancellation);
+    Task<List<InvoiceItemEntity>> StockItemListAsync(int invoiceId, CancellationToken cancellation);
     Task SavePaymentAsync(PaymentEntity payment, CancellationToken cancellation);
     Task CompletePaymentAsync(PaymentEntity payment, CancellationToken cancellation);
 

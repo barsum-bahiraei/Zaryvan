@@ -11,7 +11,9 @@ import { DeliveryMethod, PaymentMethod } from "@/features/orders/types/invoice";
 import { formatToman, formatVariantLabel, getSalePrice } from "@/features/products/utils/product";
 import { useCheckout } from "../hooks/use-checkout";
 import { useDiscountValidation } from "../hooks/use-discount-validation";
+import { useTorobPayEligibility } from "../hooks/use-torob-pay-eligibility";
 import { PaymentStatus } from "../types/checkout";
+import { redirectToGateway } from "../utils/redirect-to-gateway";
 import { CheckoutAddress } from "./checkout-address";
 
 type UserWithDeliveryProfile = AccountUser & { postalCode: string; provinceId: number; cityId: number };
@@ -49,28 +51,29 @@ export function CheckoutContent() {
   const checkout = useCheckout();
   const discountValidation = useDiscountValidation();
   const [deliveryMethod, setDeliveryMethod] = useState(DeliveryMethod.Tipax);
+  const [paymentMethod, setPaymentMethod] = useState(PaymentMethod.Online);
   const [discountCode, setDiscountCode] = useState("");
   const [itemsError, setItemsError] = useState<string | null>(null);
+  const normalizedDiscountCode = discountCode.trim();
+  const validatedCode = discountValidation.data?.code.toLocaleLowerCase("en-US") === normalizedDiscountCode.toLocaleLowerCase("en-US")
+    ? normalizedDiscountCode
+    : undefined;
+  const cartKey = (cart.data ?? []).map((item) => `${item.id}:${item.productCount}`).join("|");
+  const torobPayEligibility = useTorobPayEligibility(validatedCode, cartKey);
 
   useEffect(() => {
     if (!token) router.replace("/login");
   }, [router, token]);
 
   useEffect(() => {
-    if (!checkout.data?.refId || !checkout.data.gatewayUrl) return;
+    if (torobPayEligibility.data && !torobPayEligibility.data.eligible) setPaymentMethod(PaymentMethod.Online);
+  }, [torobPayEligibility.data]);
 
-    const form = document.createElement("form");
-    form.method = "POST";
-    form.action = checkout.data.gatewayUrl;
-    const refId = document.createElement("input");
-    refId.type = "hidden";
-    refId.name = "RefId";
-    refId.value = checkout.data.refId;
-    form.appendChild(refId);
-    document.body.appendChild(form);
-    form.submit();
+  useEffect(() => {
+    if (!checkout.data) return;
+    const form = redirectToGateway(checkout.data);
 
-    return () => form.remove();
+    return () => form?.remove();
   }, [checkout.data]);
 
   if (!token || cart.isPending || profile.isLoading) {
@@ -102,11 +105,10 @@ export function CheckoutContent() {
   }
 
   const estimatedSubtotal = items.reduce((total, item) => total + getSalePrice(item.variant?.price ?? item.product.price, item.product.discount) * item.productCount, 0);
-  const normalizedDiscountCode = discountCode.trim();
   const validatedDiscount = discountValidation.data;
   const isValidatedCode = Boolean(validatedDiscount && validatedDiscount.code.toLocaleLowerCase("en-US") === normalizedDiscountCode.toLocaleLowerCase("en-US"));
   const meetsMinimumPurchase = !validatedDiscount || estimatedSubtotal >= validatedDiscount.minimumPurchaseAmount;
-  const supportsPaymentMethod = !validatedDiscount || validatedDiscount.paymentMethod === null || validatedDiscount.paymentMethod === PaymentMethod.Online;
+  const supportsPaymentMethod = !validatedDiscount || validatedDiscount.paymentMethod === null || validatedDiscount.paymentMethod === paymentMethod;
   const canApplyDiscount = isValidatedCode && meetsMinimumPurchase && supportsPaymentMethod;
   const discountAmount = canApplyDiscount
     ? Math.min(
@@ -117,7 +119,7 @@ export function CheckoutContent() {
       )
     : 0;
   const finalAmount = Math.max(0, estimatedSubtotal - discountAmount);
-  const needsAddress = deliveryMethod !== DeliveryMethod.Pickup;
+  const needsAddress = deliveryMethod !== DeliveryMethod.Pickup || paymentMethod === PaymentMethod.TorobPay;
   const deliveryProfile = hasCompleteDeliveryProfile(profile.data) ? profile.data : null;
   const userWithAddress = deliveryProfile && hasCompleteAddress(deliveryProfile) ? deliveryProfile : null;
   const needsProfileCompletion = !deliveryProfile || (needsAddress && !userWithAddress);
@@ -145,7 +147,7 @@ export function CheckoutContent() {
     }
     setItemsError(null);
     checkout.mutate({
-      paymentMethod: PaymentMethod.Online,
+      paymentMethod,
       deliveryMethod,
       discountCode: normalizedDiscountCode || null,
     });
@@ -178,8 +180,9 @@ export function CheckoutContent() {
 
         <fieldset className="rounded-xl border border-border bg-surface p-5 sm:p-6">
           <legend className="px-2 text-lg font-black">روش پرداخت</legend>
-          <div className="mt-2">
-            <label className={optionClass}><input type="radio" name="paymentMethod" value={PaymentMethod.Online} checked readOnly className="size-4 accent-primary" /><span className="material-symbols-rounded text-primary" aria-hidden="true">credit_card</span><span><span className="block font-black">پرداخت آنلاین</span><span className="text-xs text-muted-foreground">درگاه امن به‌پرداخت ملت</span></span></label>
+          <div className="mt-2 grid gap-3 sm:grid-cols-2">
+            <label className={optionClass}><input type="radio" name="paymentMethod" value={PaymentMethod.Online} checked={paymentMethod === PaymentMethod.Online} onChange={() => setPaymentMethod(PaymentMethod.Online)} className="size-4 accent-primary" /><span className="material-symbols-rounded text-primary" aria-hidden="true">credit_card</span><span><span className="block font-black">پرداخت آنلاین</span><span className="text-xs text-muted-foreground">درگاه امن به‌پرداخت ملت</span></span></label>
+            {torobPayEligibility.data?.eligible && <label className={optionClass}><input type="radio" name="paymentMethod" value={PaymentMethod.TorobPay} checked={paymentMethod === PaymentMethod.TorobPay} onChange={() => setPaymentMethod(PaymentMethod.TorobPay)} className="size-4 accent-primary" /><span className="material-symbols-rounded text-primary" aria-hidden="true">account_balance_wallet</span><span><span className="block font-black">{torobPayEligibility.data.title || "پرداخت اقساطی با ترب‌پی"}</span><span className="text-xs text-muted-foreground">{torobPayEligibility.data.description || "خرید اعتباری و پرداخت اقساطی"}</span></span></label>}
           </div>
         </fieldset>
       </div>

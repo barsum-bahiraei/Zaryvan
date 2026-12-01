@@ -58,6 +58,10 @@ services:
       Mellat__UserPassword: ${MELLAT_PASSWORD}
       Mellat__ServiceUrl: https://bpm.shaparak.ir/pgwchannel/services/pgw
       Mellat__GatewayUrl: https://bpm.shaparak.ir/pgwchannel/startpay.mellat
+      TorobPay__ClientId: ${TOROBPAY_CLIENT_ID}
+      TorobPay__ClientSecret: ${TOROBPAY_CLIENT_SECRET}
+      TorobPay__UserName: ${TOROBPAY_USERNAME}
+      TorobPay__Password: ${TOROBPAY_PASSWORD}
     depends_on:
       postgres:
         condition: service_healthy

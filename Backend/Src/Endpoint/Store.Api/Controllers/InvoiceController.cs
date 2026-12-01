@@ -11,7 +11,10 @@ namespace Store.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class InvoiceController(InvoiceService invoiceService, IOptions<MellatPaymentOptions> mellatOptions) : ControllerBase
+public class InvoiceController(
+    InvoiceService invoiceService,
+    IOptions<MellatPaymentOptions> mellatOptions,
+    IOptions<TorobPayOptions> torobPayOptions) : ControllerBase
 {
     [HasAccess]
     [HttpGet]
@@ -77,6 +80,16 @@ public class InvoiceController(InvoiceService invoiceService, IOptions<MellatPay
     }
 
     [Authorize]
+    [HttpGet("Payment/TorobPay/Eligibility")]
+    public async Task<IActionResult> TorobPayEligibility([FromQuery] string? discountCode,
+        CancellationToken cancellation = default)
+    {
+        var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value!);
+        var result = await invoiceService.TorobPayEligibilityAsync(userId, discountCode, cancellation);
+        return Ok(result);
+    }
+
+    [Authorize]
     [HttpPost("{id}/Payment")]
     public async Task<IActionResult> PaymentRetry(int id, CancellationToken cancellation = default)
     {
@@ -95,9 +108,27 @@ public class InvoiceController(InvoiceService invoiceService, IOptions<MellatPay
         if (string.IsNullOrWhiteSpace(resultUrl) || !Uri.TryCreate(resultUrl, UriKind.Absolute, out _))
             return Ok(result);
 
-        var status = result.IsSuccessful ? "success" : result.IsPending ? "pending" : "failed";
+        return PaymentResultRedirect(resultUrl, result.IsSuccessful, result.IsPending, result.InvoiceId);
+    }
+
+    [AllowAnonymous]
+    [Consumes("application/x-www-form-urlencoded")]
+    [HttpPost("Payment/TorobPay/Callback")]
+    public async Task<IActionResult> TorobPayCallback([FromForm] TorobPayCallbackInput input)
+    {
+        var result = await invoiceService.TorobPayCallbackAsync(input, CancellationToken.None);
+        var resultUrl = torobPayOptions.Value.ResultUrl;
+        if (string.IsNullOrWhiteSpace(resultUrl) || !Uri.TryCreate(resultUrl, UriKind.Absolute, out _))
+            return Ok(result);
+
+        return PaymentResultRedirect(resultUrl, result.IsSuccessful, result.IsPending, result.InvoiceId);
+    }
+
+    private IActionResult PaymentResultRedirect(string resultUrl, bool isSuccessful, bool isPending, int? invoiceId)
+    {
+        var status = isSuccessful ? "success" : isPending ? "pending" : "failed";
         var separator = resultUrl.Contains('?') ? '&' : '?';
-        var invoice = result.InvoiceId.HasValue ? $"&invoiceId={result.InvoiceId.Value}" : string.Empty;
+        var invoice = invoiceId.HasValue ? $"&invoiceId={invoiceId.Value}" : string.Empty;
         return Redirect($"{resultUrl}{separator}status={status}{invoice}");
     }
 }

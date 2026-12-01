@@ -15,6 +15,7 @@ public class InvoiceService(
     IProductRepository productRepository,
     FileService fileService,
     MellatPaymentService mellatPaymentService,
+    TorobPayService torobPayService,
     IConfiguration configuration,
     ILogger<InvoiceService> logger)
 {
@@ -86,6 +87,31 @@ public class InvoiceService(
         });
     }
 
+    public async Task<Result<TorobPayEligibilityOutput>> TorobPayEligibilityAsync(int userId, string? discountCode,
+        CancellationToken cancellation)
+    {
+        var pricingResult = await CalculatePricingAsync(userId, PaymentMethodEnum.TorobPay, discountCode, cancellation);
+        if (!pricingResult.IsSuccess)
+            return Result<TorobPayEligibilityOutput>.Failure(pricingResult.ErrorMessage!);
+
+        try
+        {
+            var response = await torobPayService.GetEligibilityAsync(
+                decimal.ToInt64(pricingResult.Data!.Amount * 10m), cancellation);
+            return Result<TorobPayEligibilityOutput>.Success(new TorobPayEligibilityOutput
+            {
+                Eligible = response.Successful && response.Response?.Eligible == true,
+                Title = response.Response?.Title ?? "پرداخت اقساطی با ترب‌پی",
+                Description = response.Response?.Description ?? string.Empty
+            });
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogWarning(exception, "TorobPay eligibility request failed for user {UserId}", userId);
+            return Result<TorobPayEligibilityOutput>.Success(new TorobPayEligibilityOutput());
+        }
+    }
+
     public async Task<Result<CheckoutOutput>> CheckoutAsync(int userId, CheckoutInput input,
         CancellationToken cancellation)
     {
@@ -107,7 +133,7 @@ public class InvoiceService(
             user.City.ProvinceId != user.ProvinceId.Value)
             return Result<CheckoutOutput>.Failure("استان و شهر باید در پروفایل تکمیل شوند");
 
-        if (input.DeliveryMethod != DeliveryMethodEnum.Pickup)
+        if (input.DeliveryMethod != DeliveryMethodEnum.Pickup || input.PaymentMethod == PaymentMethodEnum.TorobPay)
         {
             if (string.IsNullOrWhiteSpace(user.Address))
                 return Result<CheckoutOutput>.Failure("نشانی تحویل باید تکمیل شود");
@@ -120,15 +146,36 @@ public class InvoiceService(
         var pricing = pricingResult.Data!;
         var amountInRials = pricing.Amount * 10m;
 
-        MellatPaymentOptions mellatSettings;
-        try
+        if (input.PaymentMethod == PaymentMethodEnum.Online)
         {
-            mellatSettings = mellatPaymentService.Settings;
+            try
+            {
+                _ = mellatPaymentService.Settings;
+            }
+            catch (InvalidOperationException exception)
+            {
+                logger.LogError(exception, "Mellat payment configuration is invalid");
+                return Result<CheckoutOutput>.Failure("پرداخت آنلاین در دسترس نیست");
+            }
         }
-        catch (InvalidOperationException exception)
+
+        if (input.PaymentMethod == PaymentMethodEnum.TorobPay)
         {
-            logger.LogError(exception, "Mellat payment configuration is invalid");
-            return Result<CheckoutOutput>.Failure("پرداخت آنلاین در دسترس نیست");
+            if (string.IsNullOrWhiteSpace(user.FirstName) || string.IsNullOrWhiteSpace(user.LastName))
+                return Result<CheckoutOutput>.Failure("نام و نام خانوادگی باید در پروفایل تکمیل شوند");
+
+            try
+            {
+                _ = torobPayService.Settings;
+                var eligibility = await torobPayService.GetEligibilityAsync(decimal.ToInt64(amountInRials), cancellation);
+                if (!eligibility.Successful || eligibility.Response?.Eligible != true)
+                    return Result<CheckoutOutput>.Failure("پرداخت با ترب‌پی برای مبلغ این سفارش در دسترس نیست");
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                logger.LogError(exception, "TorobPay eligibility request failed during checkout");
+                return Result<CheckoutOutput>.Failure("درگاه ترب‌پی در دسترس نیست");
+            }
         }
 
         var invoice = new InvoiceEntity
@@ -160,43 +207,13 @@ public class InvoiceService(
         created.Payment.OrderId = created.Payment.Id;
         await invoiceRepository.SavePaymentAsync(created.Payment, cancellation);
 
-        MellatPayResponse payResponse;
-        try
-        {
-            payResponse = await mellatPaymentService.PayAsync(created.Payment.OrderId.Value,
-                decimal.ToInt64(amountInRials), cancellation);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            logger.LogError(exception, "Mellat Pay request failed for payment {PaymentId}", created.Payment.Id);
-            await FailPaymentAsync(created.Payment, cancellation);
-            return Result<CheckoutOutput>.Failure("درگاه پرداخت پاسخ نداد");
-        }
-
-        if (payResponse.ResponseCode != "0" || string.IsNullOrWhiteSpace(payResponse.RefId))
-        {
-            created.Payment.PayResponseCode = payResponse.ResponseCode;
-            await FailPaymentAsync(created.Payment, cancellation);
-            return Result<CheckoutOutput>.Failure($"درگاه پرداخت درخواست را رد کرد (کد: {payResponse.ResponseCode})");
-        }
-
-        created.Payment.PayResponseCode = payResponse.ResponseCode;
-        created.Payment.RefId = payResponse.RefId;
-        created.Payment.PaymentStatus = PaymentStatusEnum.ProcessingPayment;
-        created.Invoice.PaymentStatus = PaymentStatusEnum.ProcessingPayment;
-        await invoiceRepository.SavePaymentAsync(created.Payment, cancellation);
-
-        return Result<CheckoutOutput>.Success(new CheckoutOutput
-        {
-            InvoiceId = created.Invoice.Id,
-            PaymentId = created.Payment.Id,
-            Subtotal = pricing.Subtotal,
-            DiscountAmount = pricing.DiscountAmount,
-            Amount = created.Payment.Amount,
-            PaymentStatus = created.Payment.PaymentStatus,
-            RefId = created.Payment.RefId,
-            GatewayUrl = mellatSettings.GatewayUrl
-        });
+        return input.PaymentMethod == PaymentMethodEnum.TorobPay
+            ? await InitiateTorobPayAsync(created.Payment, user,
+                pricing.Carts.Select(x => new TorobPayCartItem(
+                    x.ProductVariantId.ToString(), x.Product.Name, x.ProductCount,
+                    decimal.ToInt64(GetUnitPrice(x.ProductVariant, x.Product) * 10m),
+                    x.Product.CategoryId.ToString())), pricing.Subtotal, pricing.DiscountAmount, cancellation)
+            : await InitiateMellatAsync(created.Payment, pricing.Subtotal, pricing.DiscountAmount, cancellation);
     }
 
     public async Task<Result<CheckoutOutput>> PaymentRetryAsync(int invoiceId, int userId,
@@ -212,7 +229,7 @@ public class InvoiceService(
         if (!invoice.ExpiresAt.HasValue || invoice.ExpiresAt.Value <= DateTime.UtcNow)
             return Result<CheckoutOutput>.Failure("مهلت پرداخت فاکتور به پایان رسیده است");
 
-        if (invoice.PaymentMethod != PaymentMethodEnum.Online)
+        if (invoice.PaymentMethod is not (PaymentMethodEnum.Online or PaymentMethodEnum.TorobPay))
             return Result<CheckoutOutput>.Failure("در حال حاضر فقط پرداخت آنلاین در دسترس است");
 
         var amount = invoice.Payments.OrderBy(x => x.Id).FirstOrDefault()?.Amount;
@@ -224,15 +241,20 @@ public class InvoiceService(
             amountInRials > long.MaxValue)
             return Result<CheckoutOutput>.Failure("مبلغ پرداخت نامعتبر است");
 
-        MellatPaymentOptions mellatSettings;
-        try
+        UserEntity? torobPayUser = null;
+        List<InvoiceItemEntity>? torobPayItems = null;
+        if (invoice.PaymentMethod == PaymentMethodEnum.TorobPay)
         {
-            mellatSettings = mellatPaymentService.Settings;
-        }
-        catch (InvalidOperationException exception)
-        {
-            logger.LogError(exception, "Mellat payment configuration is invalid");
-            return Result<CheckoutOutput>.Failure("پرداخت آنلاین در دسترس نیست");
+            torobPayUser = await accountRepository.UserGetAsync(userId, cancellation);
+            if (torobPayUser == null || string.IsNullOrWhiteSpace(torobPayUser.FirstName) ||
+                string.IsNullOrWhiteSpace(torobPayUser.LastName) || string.IsNullOrWhiteSpace(torobPayUser.Address) ||
+                string.IsNullOrWhiteSpace(torobPayUser.PostalCode) || torobPayUser.Province == null ||
+                torobPayUser.City == null)
+                return Result<CheckoutOutput>.Failure("اطلاعات پروفایل برای پرداخت با ترب‌پی کامل نیست");
+
+            torobPayItems = await invoiceRepository.TorobPayItemListAsync(invoice.Id, cancellation);
+            if (torobPayItems.Count == 0)
+                return Result<CheckoutOutput>.Failure("اقلام فاکتور یافت نشد");
         }
 
         var payment = await invoiceRepository.PaymentCreateAsync(new PaymentEntity
@@ -246,11 +268,37 @@ public class InvoiceService(
         payment.OrderId = payment.Id;
         await invoiceRepository.SavePaymentAsync(payment, cancellation);
 
-        MellatPayResponse payResponse;
+        return invoice.PaymentMethod == PaymentMethodEnum.TorobPay
+            ? await InitiateTorobPayAsync(payment, torobPayUser!,
+                torobPayItems!.Select(x => new TorobPayCartItem(
+                    x.ProductVariantId.ToString(), x.Product.Name, x.ProductCount,
+                    decimal.ToInt64(x.ProductPrice * 10m), x.Product.CategoryId.ToString())),
+                torobPayItems!.Sum(x => x.ProductPrice * x.ProductCount),
+                Math.Max(0, torobPayItems!.Sum(x => x.ProductPrice * x.ProductCount) - amount.Value),
+                cancellation)
+            : await InitiateMellatAsync(payment, amount.Value, 0, cancellation);
+    }
+
+    private async Task<Result<CheckoutOutput>> InitiateMellatAsync(PaymentEntity payment, decimal subtotal,
+        decimal discountAmount, CancellationToken cancellation)
+    {
+        MellatPaymentOptions settings;
         try
         {
-            payResponse = await mellatPaymentService.PayAsync(payment.OrderId.Value,
-                decimal.ToInt64(amountInRials), cancellation);
+            settings = mellatPaymentService.Settings;
+        }
+        catch (InvalidOperationException exception)
+        {
+            logger.LogError(exception, "Mellat payment configuration is invalid");
+            await FailPaymentAsync(payment, cancellation);
+            return Result<CheckoutOutput>.Failure("پرداخت آنلاین در دسترس نیست");
+        }
+
+        MellatPayResponse response;
+        try
+        {
+            response = await mellatPaymentService.PayAsync(payment.OrderId!.Value,
+                decimal.ToInt64(payment.Amount * 10m), cancellation);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -259,30 +307,106 @@ public class InvoiceService(
             return Result<CheckoutOutput>.Failure("درگاه پرداخت پاسخ نداد");
         }
 
-        if (payResponse.ResponseCode != "0" || string.IsNullOrWhiteSpace(payResponse.RefId))
+        if (response.ResponseCode != "0" || string.IsNullOrWhiteSpace(response.RefId))
         {
-            payment.PayResponseCode = payResponse.ResponseCode;
+            payment.PayResponseCode = response.ResponseCode;
             await FailPaymentAsync(payment, cancellation);
-            return Result<CheckoutOutput>.Failure($"درگاه پرداخت درخواست را رد کرد (کد: {payResponse.ResponseCode})");
+            return Result<CheckoutOutput>.Failure($"درگاه پرداخت درخواست را رد کرد (کد: {response.ResponseCode})");
         }
 
-        payment.PayResponseCode = payResponse.ResponseCode;
-        payment.RefId = payResponse.RefId;
-        payment.PaymentStatus = PaymentStatusEnum.ProcessingPayment;
-        invoice.PaymentStatus = PaymentStatusEnum.ProcessingPayment;
-        await invoiceRepository.SavePaymentAsync(payment, cancellation);
-
-        return Result<CheckoutOutput>.Success(new CheckoutOutput
-        {
-            InvoiceId = invoice.Id,
-            PaymentId = payment.Id,
-            Subtotal = amount.Value,
-            Amount = amount.Value,
-            PaymentStatus = payment.PaymentStatus,
-            RefId = payment.RefId,
-            GatewayUrl = mellatSettings.GatewayUrl
-        });
+        payment.PayResponseCode = response.ResponseCode;
+        payment.RefId = response.RefId;
+        await MarkPaymentAsProcessingAsync(payment, cancellation);
+        return CheckoutSuccess(payment, subtotal, discountAmount, settings.GatewayUrl);
     }
+
+    private async Task<Result<CheckoutOutput>> InitiateTorobPayAsync(PaymentEntity payment, UserEntity user,
+        IEnumerable<TorobPayCartItem> cartItems, decimal subtotal, decimal discountAmount,
+        CancellationToken cancellation)
+    {
+        TorobPayOptions settings;
+        try
+        {
+            settings = torobPayService.Settings;
+        }
+        catch (InvalidOperationException exception)
+        {
+            logger.LogError(exception, "TorobPay configuration is invalid");
+            await FailPaymentAsync(payment, cancellation);
+            return Result<CheckoutOutput>.Failure("درگاه ترب‌پی در دسترس نیست");
+        }
+
+        payment.TransactionId = $"zaryvan-{payment.Id}";
+        await invoiceRepository.SavePaymentAsync(payment, cancellation);
+        var amountInRials = decimal.ToInt64(payment.Amount * 10m);
+        var items = cartItems.ToList();
+
+        try
+        {
+            var eligibility = await torobPayService.GetEligibilityAsync(amountInRials, cancellation);
+            if (!eligibility.Successful || eligibility.Response?.Eligible != true)
+            {
+                payment.PayResponseCode = eligibility.ErrorCode?.ToString();
+                await FailPaymentAsync(payment, cancellation);
+                return Result<CheckoutOutput>.Failure("پرداخت با ترب‌پی برای مبلغ این سفارش در دسترس نیست");
+            }
+
+            var request = new TorobPayCreatePaymentRequest(
+                amountInRials,
+                decimal.ToInt64(discountAmount * 10m),
+                user.PhoneNumber,
+                "ONLINE_CREDIT",
+                settings.ReturnUrl,
+                payment.TransactionId,
+                [new TorobPayCart(payment.InvoiceId.ToString(), decimal.ToInt64(subtotal * 10m), items)],
+                user.Address!.Trim(),
+                user.PostalCode!.Trim(),
+                $"{user.FirstName.Trim()} {user.LastName.Trim()}",
+                user.City!.Name,
+                user.Province!.Name,
+                user.PhoneNumber);
+            var response = await torobPayService.CreatePaymentAsync(request, cancellation);
+            if (!response.Successful || string.IsNullOrWhiteSpace(response.Response?.PaymentToken) ||
+                !Uri.TryCreate(response.Response.PaymentPageUrl, UriKind.Absolute, out _))
+            {
+                payment.PayResponseCode = response.ErrorCode?.ToString();
+                await FailPaymentAsync(payment, cancellation);
+                return Result<CheckoutOutput>.Failure(response.ErrorMessage ?? "ترب‌پی درخواست پرداخت را رد کرد");
+            }
+
+            payment.PayResponseCode = "0";
+            payment.PaymentToken = response.Response.PaymentToken;
+            await MarkPaymentAsProcessingAsync(payment, cancellation);
+            return CheckoutSuccess(payment, subtotal, discountAmount, response.Response.PaymentPageUrl);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogError(exception, "TorobPay token request failed for payment {PaymentId}", payment.Id);
+            await FailPaymentAsync(payment, cancellation);
+            return Result<CheckoutOutput>.Failure("درگاه ترب‌پی پاسخ نداد");
+        }
+    }
+
+    private async Task MarkPaymentAsProcessingAsync(PaymentEntity payment, CancellationToken cancellation)
+    {
+        payment.PaymentStatus = PaymentStatusEnum.ProcessingPayment;
+        payment.Invoice.PaymentStatus = PaymentStatusEnum.ProcessingPayment;
+        await invoiceRepository.SavePaymentAsync(payment, cancellation);
+    }
+
+    private static Result<CheckoutOutput> CheckoutSuccess(PaymentEntity payment, decimal subtotal,
+        decimal discountAmount, string gatewayUrl) =>
+        Result<CheckoutOutput>.Success(new CheckoutOutput
+        {
+            InvoiceId = payment.InvoiceId,
+            PaymentId = payment.Id,
+            Subtotal = subtotal,
+            DiscountAmount = discountAmount,
+            Amount = payment.Amount,
+            PaymentStatus = payment.PaymentStatus,
+            RefId = payment.RefId ?? string.Empty,
+            GatewayUrl = gatewayUrl
+        });
 
     public async Task<MellatCallbackOutput> MellatCallbackAsync(MellatCallbackInput input,
         CancellationToken cancellation)
@@ -365,6 +489,155 @@ public class InvoiceService(
         return await SettleAsync(payment, input.SaleReferenceId.Value, cancellation);
     }
 
+    public async Task<MellatCallbackOutput> TorobPayCallbackAsync(TorobPayCallbackInput input,
+        CancellationToken cancellation)
+    {
+        if (string.IsNullOrWhiteSpace(input.TransactionId) || string.IsNullOrWhiteSpace(input.State) ||
+            !input.Amount.HasValue || input.Amount <= 0)
+            return FailedCallback();
+
+        var payment = await invoiceRepository.PaymentGetByTransactionIdAsync(input.TransactionId, cancellation);
+        if (payment == null || payment.PaymentMethod != PaymentMethodEnum.TorobPay ||
+            string.IsNullOrWhiteSpace(payment.PaymentToken) ||
+            !string.Equals(payment.TransactionId, input.TransactionId, StringComparison.Ordinal))
+            return FailedCallback(payment?.InvoiceId);
+
+        if (payment.PaymentStatus == PaymentStatusEnum.PaymentCompleted ||
+            IsPaidInvoiceStatus(payment.Invoice.PaymentStatus))
+            return SuccessfulCallback(payment.InvoiceId);
+
+        if (payment.VerifiedAt.HasValue)
+            return await SettleTorobPayAsync(payment, cancellation);
+
+        payment.CallbackResponseCode = input.State;
+        var expectedAmount = decimal.ToInt64(payment.Amount * 10m);
+        if (input.Amount.Value != expectedAmount)
+        {
+            logger.LogWarning("TorobPay callback amount mismatch for payment {PaymentId}", payment.Id);
+            if (string.Equals(input.State, "OK", StringComparison.OrdinalIgnoreCase) &&
+                await TryRevertTorobPayAsync(payment, cancellation))
+            {
+                await FailPaymentAsync(payment, cancellation);
+                return FailedCallback(payment.InvoiceId);
+            }
+
+            return await ResolveTorobPayStatusAsync(payment, false, cancellation);
+        }
+
+        if (!string.Equals(input.State, "OK", StringComparison.OrdinalIgnoreCase))
+        {
+            if (await TryRevertTorobPayAsync(payment, cancellation))
+            {
+                await FailPaymentAsync(payment, cancellation);
+                return FailedCallback(payment.InvoiceId);
+            }
+
+            return await ResolveTorobPayStatusAsync(payment, false, cancellation);
+        }
+
+        payment.PaidAmount = payment.Amount;
+        payment.PaymentStatus = PaymentStatusEnum.ProcessingPayment;
+        if (!IsPaidInvoiceStatus(payment.Invoice.PaymentStatus))
+            payment.Invoice.PaymentStatus = PaymentStatusEnum.ProcessingPayment;
+        await invoiceRepository.SavePaymentAsync(payment, cancellation);
+
+        return await VerifyTorobPayAsync(payment, cancellation);
+    }
+
+    private async Task<MellatCallbackOutput> VerifyTorobPayAsync(PaymentEntity payment,
+        CancellationToken cancellation)
+    {
+        try
+        {
+            var verify = await torobPayService.VerifyAsync(payment.PaymentToken!, cancellation);
+            payment.VerifyResponseCode = verify.Successful ? "0" : verify.ErrorCode?.ToString();
+            if (!verify.Successful || !string.Equals(verify.Response?.TransactionId, payment.TransactionId,
+                    StringComparison.Ordinal))
+                return await ResolveTorobPayStatusAsync(payment, true, cancellation);
+
+            payment.VerifiedAt = DateTime.UtcNow;
+            return await SettleTorobPayAsync(payment, cancellation);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogWarning(exception, "TorobPay verify response was not received for payment {PaymentId}",
+                payment.Id);
+            return await ResolveTorobPayStatusAsync(payment, true, cancellation);
+        }
+    }
+
+    private async Task<MellatCallbackOutput> SettleTorobPayAsync(PaymentEntity payment,
+        CancellationToken cancellation)
+    {
+        try
+        {
+            var settle = await torobPayService.SettleAsync(payment.PaymentToken!, cancellation);
+            payment.SettleResponseCode = settle.Successful ? "0" : settle.ErrorCode?.ToString();
+            if (settle.Successful && string.Equals(settle.Response?.TransactionId, payment.TransactionId,
+                    StringComparison.Ordinal))
+                return await CompletePaymentAsync(payment, cancellation);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogWarning(exception, "TorobPay settle response was not received for payment {PaymentId}",
+                payment.Id);
+        }
+
+        return await ResolveTorobPayStatusAsync(payment, false, cancellation);
+    }
+
+    private async Task<MellatCallbackOutput> ResolveTorobPayStatusAsync(PaymentEntity payment,
+        bool settleIfVerified, CancellationToken cancellation)
+    {
+        try
+        {
+            var status = await torobPayService.GetStatusAsync(payment.PaymentToken!, cancellation);
+            if (!status.Successful || status.Response == null ||
+                !string.Equals(status.Response.TransactionId, payment.TransactionId, StringComparison.Ordinal) ||
+                status.Response.Amount != decimal.ToInt64(payment.Amount * 10m))
+            {
+                await invoiceRepository.SavePaymentAsync(payment, cancellation);
+                return PendingCallback(payment.InvoiceId);
+            }
+
+            switch (status.Response.Status.ToUpperInvariant())
+            {
+                case "SETTLE":
+                    return await CompletePaymentAsync(payment, cancellation);
+                case "VERIFY" when settleIfVerified:
+                    payment.VerifiedAt ??= DateTime.UtcNow;
+                    return await SettleTorobPayAsync(payment, cancellation);
+                case "REVERT":
+                    await FailPaymentAsync(payment, cancellation);
+                    return FailedCallback(payment.InvoiceId);
+                default:
+                    await invoiceRepository.SavePaymentAsync(payment, cancellation);
+                    return PendingCallback(payment.InvoiceId);
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogWarning(exception, "TorobPay status request failed for payment {PaymentId}", payment.Id);
+            await invoiceRepository.SavePaymentAsync(payment, cancellation);
+            return PendingCallback(payment.InvoiceId);
+        }
+    }
+
+    private async Task<bool> TryRevertTorobPayAsync(PaymentEntity payment, CancellationToken cancellation)
+    {
+        try
+        {
+            var response = await torobPayService.RevertAsync(payment.PaymentToken!, cancellation);
+            payment.SettleResponseCode = response.Successful ? "REVERT" : response.ErrorCode?.ToString();
+            return response.Successful;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogWarning(exception, "TorobPay revert failed for payment {PaymentId}", payment.Id);
+            return false;
+        }
+    }
+
     private async Task<MellatCallbackOutput> ResolveUnknownVerifyAsync(PaymentEntity payment,
         long saleReferenceId, CancellationToken cancellation)
     {
@@ -444,7 +717,8 @@ public class InvoiceService(
         if (!IsPaidInvoiceStatus(payment.Invoice.PaymentStatus))
             payment.Invoice.PaymentStatus = PaymentStatusEnum.PaymentCompleted;
 
-        foreach (var item in payment.Invoice.InvoiceItems)
+        var invoiceItems = await invoiceRepository.StockItemListAsync(payment.InvoiceId, cancellation);
+        foreach (var item in invoiceItems)
             item.ProductVariant.Stock = Math.Max(0, item.ProductVariant.Stock - item.ProductCount);
 
         await invoiceRepository.CompletePaymentAsync(payment, cancellation);
@@ -553,7 +827,7 @@ public class InvoiceService(
         if (!Enum.IsDefined(paymentMethod))
             return "روش پرداخت نامعتبر است";
 
-        return paymentMethod != PaymentMethodEnum.Online
+        return paymentMethod is not (PaymentMethodEnum.Online or PaymentMethodEnum.TorobPay)
             ? "در حال حاضر فقط پرداخت آنلاین در دسترس است"
             : null;
     }

@@ -2,6 +2,7 @@ export enum PaymentMethod {
   Cash = 0,
   Online = 1,
   Check = 2,
+  TorobPay = 3,
 }
 
 export interface DiscountCodeUpsertInput {

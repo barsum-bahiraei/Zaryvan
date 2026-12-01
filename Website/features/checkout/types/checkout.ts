@@ -19,6 +19,12 @@ export type CheckoutOutput = {
   gatewayUrl: string;
 };
 
+export type TorobPayEligibility = {
+  eligible: boolean;
+  title: string;
+  description: string;
+};
+
 export type DiscountValidationInput = {
   discountCode: string;
 };

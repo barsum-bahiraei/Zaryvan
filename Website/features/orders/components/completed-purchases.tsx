@@ -5,6 +5,7 @@ import { formatToman } from "@/features/products/utils/product";
 import { useInvoices } from "../hooks/use-invoices";
 import { useRetryPayment } from "../hooks/use-retry-payment";
 import { DeliveryMethod, PaymentMethod, PaymentStatus } from "../types/invoice";
+import { redirectToGateway } from "@/features/checkout/utils/redirect-to-gateway";
 
 const dateFormatter = new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium" });
 const dateTimeFormatter = new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium", timeStyle: "short" });
@@ -12,6 +13,7 @@ const paymentMethodLabels: Record<PaymentMethod, string> = {
   [PaymentMethod.Cash]: "نقدی",
   [PaymentMethod.Online]: "آنلاین",
   [PaymentMethod.Check]: "چک",
+  [PaymentMethod.TorobPay]: "اعتباری ترب‌پی",
 };
 const deliveryMethodLabels: Record<DeliveryMethod, string> = {
   [DeliveryMethod.Pickup]: "تحویل حضوری",
@@ -67,20 +69,10 @@ export function OrdersList() {
   const retryPayment = useRetryPayment();
 
   useEffect(() => {
-    if (!retryPayment.data?.refId || !retryPayment.data.gatewayUrl) return;
+    if (!retryPayment.data) return;
+    const form = redirectToGateway(retryPayment.data);
 
-    const form = document.createElement("form");
-    form.method = "POST";
-    form.action = retryPayment.data.gatewayUrl;
-    const refId = document.createElement("input");
-    refId.type = "hidden";
-    refId.name = "RefId";
-    refId.value = retryPayment.data.refId;
-    form.appendChild(refId);
-    document.body.appendChild(form);
-    form.submit();
-
-    return () => form.remove();
+    return () => form?.remove();
   }, [retryPayment.data]);
 
   if (isLoading) return <OrdersSkeleton />;

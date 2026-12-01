@@ -149,6 +149,7 @@ export const paymentMethodLabels: Record<number, string> = {
   0: "نقدی",
   1: "آنلاین",
   2: "چک",
+  3: "اعتباری ترب‌پی",
 };
 
 export const deliveryMethodLabels: Record<number, string> = {

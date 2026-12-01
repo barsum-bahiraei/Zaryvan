@@ -13,12 +13,14 @@ const paymentMethods = [
   { value: "0", label: "نقدی" },
   { value: "1", label: "آنلاین" },
   { value: "2", label: "چک" },
+  { value: "3", label: "اعتباری ترب‌پی" },
 ];
 
 const paymentMethodLabels: Record<number, string> = {
   0: "نقدی",
   1: "آنلاین",
   2: "چک",
+  3: "اعتباری ترب‌پی",
 };
 
 function errorMessage(error: unknown) {

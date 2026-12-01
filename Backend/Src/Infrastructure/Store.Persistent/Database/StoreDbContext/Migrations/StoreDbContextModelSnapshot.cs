@@ -591,6 +591,10 @@ namespace Store.Persistent.Database.StoreDbContext.Migrations
                     b.Property<int>("PaymentStatus")
                         .HasColumnType("integer");
 
+                    b.Property<string>("PaymentToken")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
                     b.Property<string>("RefId")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
@@ -604,6 +608,10 @@ namespace Store.Persistent.Database.StoreDbContext.Migrations
 
                     b.Property<DateTime?>("SettledAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TransactionId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -622,7 +630,13 @@ namespace Store.Persistent.Database.StoreDbContext.Migrations
                     b.HasIndex("OrderId")
                         .IsUnique();
 
+                    b.HasIndex("PaymentToken")
+                        .IsUnique();
+
                     b.HasIndex("RefId");
+
+                    b.HasIndex("TransactionId")
+                        .IsUnique();
 
                     b.ToTable("Payments", (string)null);
                 });

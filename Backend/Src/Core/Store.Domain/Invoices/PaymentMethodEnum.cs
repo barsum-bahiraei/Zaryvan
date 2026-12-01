@@ -15,5 +15,10 @@ public enum PaymentMethodEnum
     /// <summary>
     /// پرداخت با چک
     /// </summary>
-    Check
+    Check,
+
+    /// <summary>
+    /// پرداخت اعتباری ترب‌پی
+    /// </summary>
+    TorobPay
 }

@@ -16,6 +16,8 @@ public class PaymentEntity : BaseEntity
     public string? CallbackResponseCode { get; set; }
     public string? VerifyResponseCode { get; set; }
     public string? SettleResponseCode { get; set; }
+    public string? PaymentToken { get; set; }
+    public string? TransactionId { get; set; }
     public DateTime? VerifiedAt { get; set; }
     public DateTime? SettledAt { get; set; }
     public int InvoiceId { get; set; }

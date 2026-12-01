@@ -17,8 +17,12 @@ public class PaymentConfiguration : IEntityTypeConfiguration<PaymentEntity>
         builder.Property(x => x.CallbackResponseCode).HasMaxLength(10);
         builder.Property(x => x.VerifyResponseCode).HasMaxLength(10);
         builder.Property(x => x.SettleResponseCode).HasMaxLength(10);
+        builder.Property(x => x.PaymentToken).HasMaxLength(512);
+        builder.Property(x => x.TransactionId).HasMaxLength(100);
         builder.HasIndex(x => x.OrderId).IsUnique();
         builder.HasIndex(x => x.RefId);
+        builder.HasIndex(x => x.PaymentToken).IsUnique();
+        builder.HasIndex(x => x.TransactionId).IsUnique();
 
         builder.HasOne(x => x.Invoice)
             .WithMany(x => x.Payments)

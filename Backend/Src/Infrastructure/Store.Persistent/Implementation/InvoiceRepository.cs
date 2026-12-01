@@ -106,9 +106,26 @@ public class InvoiceRepository(StoreDbContext context) : IInvoiceRepository
     public Task<PaymentEntity?> PaymentGetByOrderIdAsync(long orderId, CancellationToken cancellation) =>
         context.Payments
             .Include(x => x.Invoice)
-            .ThenInclude(x => x.InvoiceItems)
-            .ThenInclude(x => x.ProductVariant)
             .FirstOrDefaultAsync(x => x.OrderId == orderId, cancellation);
+
+    public Task<PaymentEntity?> PaymentGetByTransactionIdAsync(string transactionId,
+        CancellationToken cancellation) =>
+        context.Payments
+            .Include(x => x.Invoice)
+            .FirstOrDefaultAsync(x => x.TransactionId == transactionId, cancellation);
+
+    public Task<List<InvoiceItemEntity>> TorobPayItemListAsync(int invoiceId, CancellationToken cancellation) =>
+        context.InvoiceItems
+            .AsNoTracking()
+            .Include(x => x.Product)
+            .Where(x => x.InvoiceId == invoiceId)
+            .ToListAsync(cancellation);
+
+    public Task<List<InvoiceItemEntity>> StockItemListAsync(int invoiceId, CancellationToken cancellation) =>
+        context.InvoiceItems
+            .Include(x => x.ProductVariant)
+            .Where(x => x.InvoiceId == invoiceId)
+            .ToListAsync(cancellation);
 
     public Task<InvoiceEntity?> GetAsync(int id, int userId, CancellationToken cancellation) =>
         context.Invoices

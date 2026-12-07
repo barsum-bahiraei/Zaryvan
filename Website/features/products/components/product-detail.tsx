@@ -29,12 +29,16 @@ export function ProductDetailContent({ productId }: { productId: number }) {
   const [userModel, setUserModel] = useState<string | null>(null);
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const colors = useMemo(() => (product ? getVariantColors(product.variants) : []), [product]);
-  const selectedColor = colors.length === 1 ? colors[0].colorName ?? null : colors.some((color) => color.colorName === userColor) ? userColor : null;
+  const selectedColor = colors.some((color) => color.colorName === userColor)
+    ? userColor
+    : colors.find((color) => !isVariantOptionOutOfStock(product?.variants ?? [], color.colorName ?? null, null, null))?.colorName ?? colors[0]?.colorName ?? null;
   const sizes = useMemo(
     () => (product && (colors.length === 0 || selectedColor) ? getVariantSizes(product.variants, selectedColor) : []),
     [product, colors.length, selectedColor],
   );
-  const selectedSize = sizes.length === 1 ? sizes[0] : sizes.includes(userSize ?? "") ? userSize : null;
+  const selectedSize = sizes.includes(userSize ?? "")
+    ? userSize
+    : sizes.find((size) => !isVariantOptionOutOfStock(product?.variants ?? [], selectedColor, size, null)) ?? sizes[0] ?? null;
   const models = useMemo(
     () => product &&
       (colors.length === 0 || selectedColor) &&
@@ -43,7 +47,9 @@ export function ProductDetailContent({ productId }: { productId: number }) {
       : [],
     [product, colors.length, sizes.length, selectedColor, selectedSize],
   );
-  const selectedModel = models.length === 1 ? models[0] : models.includes(userModel ?? "") ? userModel : null;
+  const selectedModel = models.includes(userModel ?? "")
+    ? userModel
+    : models.find((model) => !isVariantOptionOutOfStock(product?.variants ?? [], selectedColor, selectedSize, model)) ?? models[0] ?? null;
 
   const selectedVariant = useMemo(() => {
     if (!product) return undefined;

@@ -3,7 +3,10 @@ import { resolveApiResponse, type ApiResponse } from "@/lib/api-response";
 import type { CreateProductCommentInput, CreatedProductComment, ProductBrandListItem, ProductDetail, ProductSearchInput, ProductSearchResult } from "../types/product";
 
 export async function searchProducts(input: ProductSearchInput, signal?: AbortSignal): Promise<ProductSearchResult> {
-  const { data } = await apiClient.post<ApiResponse<ProductSearchResult>>("/Product/Search", input, { signal });
+  const normalizedInput = input.name
+    ? { ...input, name: input.name.replace(/[۰-۹٠-٩]/g, (digit) => String(digit.charCodeAt(0) - (digit >= "۰" ? 1776 : 1632))) }
+    : input;
+  const { data } = await apiClient.post<ApiResponse<ProductSearchResult>>("/Product/Search", normalizedInput, { signal });
   return resolveApiResponse(data, "بارگذاری محصولات انجام نشد.");
 }
 

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "leaflet/dist/leaflet.css";
-import "material-symbols/rounded.css";
 import "./globals.css";
 import { Providers } from "./providers";
 
@@ -15,6 +14,14 @@ const iranSans = localFont({
     { path: "../assets/fonts/iran-sans/woff2/IRANSansWebFaNum_Bold.woff2", weight: "700" },
     { path: "../assets/fonts/iran-sans/woff2/IRANSansWebFaNum_Black.woff2", weight: "900" },
   ],
+});
+
+const materialSymbolsRounded = localFont({
+  variable: "--font-material-symbols-rounded",
+  display: "block",
+  preload: true,
+  weight: "400",
+  src: "../assets/fonts/material-symbols/material-symbols-rounded.woff2",
 });
 
 export const metadata: Metadata = {
@@ -34,7 +41,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="fa"
       dir="rtl"
-      className={`${iranSans.variable} h-full antialiased`}
+      className={`${iranSans.variable} ${materialSymbolsRounded.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
         <Providers>{children}</Providers>

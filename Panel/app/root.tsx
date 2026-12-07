@@ -11,12 +11,16 @@ import type { Route } from "./+types/root";
 import { ThemeProvider } from "~/contexts/theme-context";
 import { AuthProvider } from "~/contexts/auth-context";
 import { TruncateTooltipLayer } from "~/components/common/TruncateTooltip";
+import materialSymbolsOutlinedUrl from "./assets/fonts/material-symbols/material-symbols-outlined.woff2?url";
 import "./app.css";
 
 export const links: Route.LinksFunction = () => [
   {
-    rel: "stylesheet",
-    href: "https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200",
+    rel: "preload",
+    href: materialSymbolsOutlinedUrl,
+    as: "font",
+    type: "font/woff2",
+    crossOrigin: "anonymous",
   },
 ];
 

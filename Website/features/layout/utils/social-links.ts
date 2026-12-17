@@ -1,5 +1,5 @@
-export const whatsappSupportUrl = "https://wa.me/989941902582";
-export const whatsappSupportNumber = "+989941902582";
+export const whatsappSupportUrl = "https://wa.me/989306815858";
+export const whatsappSupportNumber = "09306815858";
 
 export const socialLinks = [
   { label: "واتساپ پشتیبانی", image: "/images/social/whatsapp.svg", href: whatsappSupportUrl },

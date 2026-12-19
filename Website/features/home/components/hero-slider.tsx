@@ -71,11 +71,28 @@ export function HeroSlider() {
             <article className="relative min-h-[20rem] overflow-hidden bg-secondary text-white sm:min-h-[31rem] lg:min-h-[29rem]">
               {slide.imageOnly ? (
                 <>
-                  <Image src={slide.image} alt="" fill priority={index === 0} sizes="100vw" className="scale-110 object-cover opacity-45 blur-2xl" aria-hidden="true" />
-                  <div className="absolute inset-0 bg-secondary/35" aria-hidden="true" />
-                  <div className="absolute inset-0 z-10 flex justify-center">
-                    <div className="relative aspect-square h-full max-w-full">
-                      <Image src={slide.image} alt={slide.imageAlt} fill priority={index === 0} sizes="(max-width: 639px) 100vw, 31rem" className="object-contain" />
+                  <div className="absolute inset-0 sm:hidden">
+                    <Image src={slide.image} alt={slide.imageAlt} fill priority={index === 0} sizes="100vw" className="object-contain" />
+                  </div>
+                  <div className="absolute inset-0 hidden sm:block">
+                    <Image src={slide.image} alt="" fill priority={index === 0} sizes="100vw" className="scale-110 object-cover opacity-70 blur-sm" aria-hidden="true" />
+                    <div className="absolute inset-0 bg-gradient-to-l from-[#071d40]/95 via-[#071d40]/85 to-[#7b0810]/75" aria-hidden="true" />
+                  </div>
+                  <div className="relative z-10 mx-auto hidden min-h-[31rem] w-full max-w-7xl items-center justify-between gap-10 px-20 sm:flex lg:min-h-[29rem] lg:px-24">
+                    <div className="text-right drop-shadow-lg">
+                      <span className="inline-flex rounded-full border border-yellow-300/70 bg-black/25 px-5 py-2 text-base font-black text-yellow-300 backdrop-blur-sm">به مناسبت شب یلدا</span>
+                      <h1 className="mt-5 text-6xl font-black tracking-[-0.06em] text-white lg:text-7xl">یلدا مبارک</h1>
+                      <p className="mt-4 text-xl font-black text-white/90">روی همه محصولات فروشگاه زریوان</p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-8">
+                      <div className="text-center drop-shadow-xl">
+                        <p className="text-8xl font-black leading-none text-yellow-300 lg:text-9xl">۱۰٪</p>
+                        <p className="mt-2 text-3xl font-black text-white">تخفیف</p>
+                      </div>
+                      <div className="rounded-3xl border-4 border-yellow-300 bg-red-700/95 px-8 py-6 text-center shadow-2xl shadow-black/30">
+                        <p className="text-lg font-black text-white">کد تخفیف</p>
+                        <p className="mt-1 text-5xl font-black text-yellow-300">یلدا</p>
+                      </div>
                     </div>
                   </div>
                   <HeroSlideLink slide={slide} />

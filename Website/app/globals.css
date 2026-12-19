@@ -34,7 +34,7 @@
 @media (min-width: 640px) {
   .hero-ad-image {
     background-image: var(--hero-ad-desktop);
-    background-size: 100% 100%;
+    background-size: contain;
   }
 }
 

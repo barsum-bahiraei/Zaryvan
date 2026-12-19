@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRef, useSyncExternalStore } from "react";
+import type { CSSProperties } from "react";
 import { A11y, Autoplay, Keyboard, Pagination } from "swiper/modules";
 import { Swiper, SwiperSlide } from "swiper/react";
 import type { Swiper as SwiperInstance } from "swiper";
@@ -71,13 +72,15 @@ export function HeroSlider() {
             <article className="relative min-h-[20rem] overflow-hidden bg-secondary text-white sm:min-h-[31rem] lg:min-h-[29rem]">
               {slide.imageOnly ? (
                 <>
-                  <Image src={slide.image} alt="" fill priority={index === 0} sizes="100vw" className="scale-110 object-cover opacity-55 blur-2xl" aria-hidden="true" />
-                  <div className="absolute inset-0 bg-black/20" aria-hidden="true" />
-                  <div className="absolute inset-0 z-10 flex justify-center">
-                    <div className="relative aspect-square h-full max-w-full">
-                      <Image src={slide.image} alt={slide.imageAlt} fill priority={index === 0} sizes="(max-width: 639px) 100vw, 31rem" className="object-contain" />
-                    </div>
-                  </div>
+                  <div
+                    role="img"
+                    aria-label={slide.imageAlt}
+                    className="hero-ad-image absolute inset-0 z-10"
+                    style={{
+                      "--hero-ad-mobile": `url("${slide.mobileImage ?? slide.image}")`,
+                      "--hero-ad-desktop": `url("${slide.image}")`,
+                    } as CSSProperties}
+                  />
                   <HeroSlideLink slide={slide} />
                 </>
               ) : (

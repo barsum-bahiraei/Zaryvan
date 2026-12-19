@@ -3,6 +3,7 @@ export type HeroSlide = {
   title: string;
   description: string;
   image: string;
+  mobileImage?: string;
   imageAlt: string;
   categoryId?: number;
   href?: string;
@@ -16,7 +17,8 @@ export const heroSlides: HeroSlide[] = [
   {
     title: "تخفیف شب یلدا",
     description: "ده درصد تخفیف روی همه محصولات با کد یلدا",
-    image: "/images/home/ads.webp",
+    image: "/images/home/ads-wide.webp",
+    mobileImage: "/images/home/ads.webp",
     imageAlt: "تبلیغ تخفیف ده درصدی شب یلدا روی همه محصولات با کد یلدا",
     href: "/shop",
     linkLabel: "مشاهده محصولات دارای تخفیف شب یلدا",

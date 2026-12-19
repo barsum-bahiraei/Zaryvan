@@ -9,9 +9,19 @@ export type HeroSlide = {
   external?: boolean;
   linkLabel?: string;
   showInstagramLogo?: boolean;
+  imageOnly?: boolean;
 };
 
 export const heroSlides: HeroSlide[] = [
+  {
+    title: "تخفیف شب یلدا",
+    description: "ده درصد تخفیف روی همه محصولات با کد یلدا",
+    image: "/images/home/ads.webp",
+    imageAlt: "تبلیغ تخفیف ده درصدی شب یلدا روی همه محصولات با کد یلدا",
+    href: "/shop",
+    linkLabel: "مشاهده محصولات دارای تخفیف شب یلدا",
+    imageOnly: true,
+  },
   {
     eyebrow: "خرید اقساطی زریوان",
     title: "فروش چکی با ۲۵٪ پیش‌پرداخت",

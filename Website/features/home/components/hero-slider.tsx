@@ -3,7 +3,6 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRef, useSyncExternalStore } from "react";
-import type { CSSProperties } from "react";
 import { A11y, Autoplay, Keyboard, Pagination } from "swiper/modules";
 import { Swiper, SwiperSlide } from "swiper/react";
 import type { Swiper as SwiperInstance } from "swiper";
@@ -70,43 +69,26 @@ export function HeroSlider() {
         {heroSlides.map((slide, index) => (
           <SwiperSlide key={slide.title}>
             <article className="relative min-h-[20rem] overflow-hidden bg-secondary text-white sm:min-h-[31rem] lg:min-h-[29rem]">
-              {slide.imageOnly ? (
-                <>
-                  <div
-                    role="img"
-                    aria-label={slide.imageAlt}
-                    className="hero-ad-image absolute inset-0 z-10"
-                    style={{
-                      "--hero-ad-mobile": `url("${slide.mobileImage ?? slide.image}")`,
-                      "--hero-ad-desktop": `url("${slide.image}")`,
-                    } as CSSProperties}
-                  />
-                  <HeroSlideLink slide={slide} />
-                </>
-              ) : (
-                <>
-                  <Image src={slide.image} alt={slide.imageAlt} fill priority={index === 0} sizes="100vw" className="object-cover" />
-                  <div className="absolute inset-0 bg-secondary/45 sm:bg-gradient-to-r sm:from-secondary/90 sm:via-secondary/55 sm:to-transparent" aria-hidden="true" />
-                  <HeroSlideLink slide={slide} />
+              <Image src={slide.image} alt={slide.imageAlt} fill priority={index === 0} sizes="100vw" className="object-cover" />
+              <div className="absolute inset-0 bg-secondary/45 sm:bg-gradient-to-r sm:from-secondary/90 sm:via-secondary/55 sm:to-transparent" aria-hidden="true" />
+              <HeroSlideLink slide={slide} />
 
-                  <div className="relative z-10 flex min-h-[20rem] items-center px-5 pb-14 pt-8 sm:min-h-[31rem] sm:px-20 sm:pb-16 sm:pt-12 lg:min-h-[29rem] lg:px-24 xl:px-[max(6rem,calc((100vw-80rem)/2))]">
-                    <div className="mr-auto w-full max-w-3xl text-right drop-shadow-md">
-                      {slide.showInstagramLogo ? <InstagramLogo /> : null}
-                      {slide.eyebrow ? (
-                        <span className="inline-flex min-h-8 items-center rounded-full border border-accent/60 bg-secondary/45 px-3 text-xs font-black text-accent backdrop-blur-sm sm:min-h-9 sm:px-4 sm:text-sm">{slide.eyebrow}</span>
-                      ) : (
-                        <span className="block h-1 w-12 rounded-full bg-accent" aria-hidden="true" />
-                      )}
-                      <h1 className="mt-4 whitespace-nowrap text-[clamp(1rem,4.5vw,2.75rem)] font-black leading-tight tracking-[-0.04em] sm:mt-5">
-                        {slide.title}
-                      </h1>
-                      <p className="mt-3 line-clamp-3 max-w-sm text-xs font-medium leading-5 text-white/85 sm:mt-4 sm:line-clamp-none sm:text-base sm:leading-7">
-                        {slide.description}
-                      </p>
-                    </div>
-                  </div>
-                </>
-              )}
+              <div className="relative z-10 flex min-h-[20rem] items-center px-5 pb-14 pt-8 sm:min-h-[31rem] sm:px-20 sm:pb-16 sm:pt-12 lg:min-h-[29rem] lg:px-24 xl:px-[max(6rem,calc((100vw-80rem)/2))]">
+                <div className="mr-auto w-full max-w-3xl text-right drop-shadow-md">
+                  {slide.showInstagramLogo ? <InstagramLogo /> : null}
+                  {slide.eyebrow ? (
+                    <span className="inline-flex min-h-8 items-center rounded-full border border-accent/60 bg-secondary/45 px-3 text-xs font-black text-accent backdrop-blur-sm sm:min-h-9 sm:px-4 sm:text-sm">{slide.eyebrow}</span>
+                  ) : (
+                    <span className="block h-1 w-12 rounded-full bg-accent" aria-hidden="true" />
+                  )}
+                  <h1 className="mt-4 whitespace-nowrap text-[clamp(1rem,4.5vw,2.75rem)] font-black leading-tight tracking-[-0.04em] sm:mt-5">
+                    {slide.title}
+                  </h1>
+                  <p className="mt-3 line-clamp-3 max-w-sm text-xs font-medium leading-5 text-white/85 sm:mt-4 sm:line-clamp-none sm:text-base sm:leading-7">
+                    {slide.description}
+                  </p>
+                </div>
+              </div>
             </article>
           </SwiperSlide>
         ))}

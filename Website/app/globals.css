@@ -24,20 +24,6 @@
   overflow: hidden;
 }
 
-.hero-ad-image {
-  background-image: var(--hero-ad-mobile);
-  background-position: center;
-  background-repeat: no-repeat;
-  background-size: contain;
-}
-
-@media (min-width: 640px) {
-  .hero-ad-image {
-    background-image: var(--hero-ad-desktop);
-    background-size: contain;
-  }
-}
-
 :root {
   --background: #f4f7f5;
   --foreground: #092328;
